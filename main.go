@@ -10,8 +10,8 @@ import (
 
 func main() {
 	serviceUrl := flag.String("url", "", "A URL do serviço a ser consultado")
-	requests := flag.Int("requests", 0, "O número de requesições a serem realizadas")
-	concurrency := flag.Int("concurrency", 0, "Quantas chamadas em paralelo que irão serem feitas")
+	requests := flag.Int("requests", 0, "O número de requisições a serem realizadas")
+	concurrency := flag.Int("concurrency", 0, "Quantas chamadas em paralelo")
 
 	flag.Parse()
 
