@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -66,6 +67,7 @@ func callRequest(client *http.Client, requestUrl string) (int, error) {
 		return 0, err
 	}
 	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
 
 	return resp.StatusCode, nil
 }
