@@ -46,6 +46,7 @@ func main() {
 		statusCode, err := callRequest(client, *serviceUrl)
 		resultCount++
 		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			erros++
 			continue
 		}
