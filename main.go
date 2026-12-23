@@ -4,11 +4,18 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
+	"time"
 )
 
 func main() {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resultCount := 0
+	erros := 0
+	results := make(map[int]int)
+
 	serviceUrl := flag.String("url", "", "A URL do serviço a ser consultado")
 	requests := flag.Int("requests", 0, "O número de requisições a serem realizadas")
 	concurrency := flag.Int("concurrency", 0, "Quantas chamadas em paralelo")
@@ -35,9 +42,31 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Printf("url: %s\n", *serviceUrl)
-	fmt.Printf("requests: %d\n", *requests)
-	fmt.Printf("concurrency: %d\n", *concurrency)
+	for i := 0; i < *requests; i++ {
+		statusCode, err := callRequest(client, *serviceUrl)
+		resultCount++
+		if err != nil {
+			erros++
+			continue
+		}
+		results[statusCode]++
+	}
+
+	for statusCode, count := range results {
+		fmt.Printf("[%d]: %d\n", statusCode, count)
+	}
+	fmt.Printf("erros: %d\n", erros)
+	fmt.Printf("soma: %d", resultCount)
+}
+
+func callRequest(client *http.Client, requestUrl string) (int, error) {
+	resp, err := client.Get(requestUrl)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	return resp.StatusCode, nil
 }
 
 func isValidURL(raw string) error {
