@@ -8,15 +8,16 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sync"
 	"time"
 )
 
-func main() {
-	client := &http.Client{Timeout: 3 * time.Second}
-	resultCount := 0
-	erros := 0
-	results := make(map[int]int)
+type RequestResult struct {
+	statusCode int
+	error      error
+}
 
+func main() {
 	serviceUrl := flag.String("url", "", "A URL do serviço a ser consultado")
 	requests := flag.Int("requests", 0, "O número de requisições a serem realizadas")
 	concurrency := flag.Int("concurrency", 0, "Quantas chamadas em paralelo")
@@ -43,22 +44,57 @@ func main() {
 		os.Exit(1)
 	}
 
-	for i := 0; i < *requests; i++ {
-		statusCode, err := callRequest(client, *serviceUrl)
+	client := &http.Client{
+		Timeout:   3 * time.Second,
+		Transport: &http.Transport{MaxIdleConnsPerHost: *concurrency},
+	}
+	resultCount := 0
+	erros := 0
+	tasks := make(chan int)
+	resultados := make(chan RequestResult)
+	results := make(map[int]int)
+	wg := sync.WaitGroup{}
+
+	go publish(tasks, *requests)
+
+	for i := 0; i < *concurrency; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range tasks {
+				statusCode, err := callRequest(client, *serviceUrl)
+				resultados <- RequestResult{statusCode: statusCode, error: err}
+			}
+		}()
+	}
+
+	go func() {
+		wg.Wait()
+		close(resultados)
+	}()
+
+	for resultado := range resultados {
 		resultCount++
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		if resultado.error != nil {
+			fmt.Fprintln(os.Stderr, resultado.error)
 			erros++
 			continue
 		}
-		results[statusCode]++
+		results[resultado.statusCode]++
 	}
 
 	for statusCode, count := range results {
 		fmt.Printf("[%d]: %d\n", statusCode, count)
 	}
 	fmt.Printf("erros: %d\n", erros)
-	fmt.Printf("soma: %d", resultCount)
+	fmt.Printf("soma: %d\n", resultCount)
+}
+
+func publish(ch chan<- int, requests int) {
+	for i := 1; i <= requests; i++ {
+		ch <- i
+	}
+	close(ch)
 }
 
 func callRequest(client *http.Client, requestUrl string) (int, error) {
