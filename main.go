@@ -91,9 +91,12 @@ func main() {
 	fmt.Println("Relatório")
 	fmt.Printf("Tempo total: %s\n", elapsed.Round(time.Millisecond))
 	fmt.Printf("Total de requests: %d\n", resultCount)
-
+	fmt.Printf("Status 200: %d\n", results[http.StatusOK])
 	codes := slices.Sorted(maps.Keys(results))
 	for _, code := range codes {
+		if code == http.StatusOK {
+			continue
+		}
 		fmt.Printf("Status %d: %d\n", code, results[code])
 	}
 	fmt.Printf("Erros (sem respostas): %d\n", erros)
