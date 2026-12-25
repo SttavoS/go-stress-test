@@ -5,9 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sync"
 	"time"
 )
@@ -55,6 +57,7 @@ func main() {
 	results := make(map[int]int)
 	wg := sync.WaitGroup{}
 
+	start := time.Now()
 	go publish(tasks, *requests)
 
 	for i := 0; i < *concurrency; i++ {
@@ -83,11 +86,17 @@ func main() {
 		results[resultado.statusCode]++
 	}
 
-	for statusCode, count := range results {
-		fmt.Printf("[%d]: %d\n", statusCode, count)
+	elapsed := time.Since(start)
+
+	fmt.Println("Relatório")
+	fmt.Printf("Tempo total: %s\n", elapsed.Round(time.Millisecond))
+	fmt.Printf("Total de requests: %d\n", resultCount)
+
+	codes := slices.Sorted(maps.Keys(results))
+	for _, code := range codes {
+		fmt.Printf("Status %d: %d\n", code, results[code])
 	}
-	fmt.Printf("erros: %d\n", erros)
-	fmt.Printf("soma: %d\n", resultCount)
+	fmt.Printf("Erros (sem respostas): %d\n", erros)
 }
 
 func publish(ch chan<- int, requests int) {
