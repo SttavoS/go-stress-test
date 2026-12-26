@@ -32,6 +32,14 @@ docker build -t go-stress-test .
 docker run --rm go-stress-test --url=http://google.com --requests=1000 --concurrency=10
 ```
 
+### Parâmetros
+
+| Parâmetro       | Descrição                                                            | Exemplo             |
+| --------------- | -------------------------------------------------------------------- | ------------------- |
+| `--url`         | URL do serviço a ser testado                                         | `http://google.com` |
+| `--requests`    | Número total de requisições                                          | `1000`              |
+| `--concurrency` | Número de chamadas simultâneas (não pode ser maior que `--requests`) | `10`                |
+
 ### Exemplo de Saída:
 
 ```sh
