@@ -16,7 +16,7 @@ import (
 
 type RequestResult struct {
 	statusCode int
-	error      error
+	err        error
 }
 
 type Report struct {
@@ -33,28 +33,34 @@ func main() {
 
 	flag.Parse()
 
-	if err := isValidURL(*serviceUrl); err != nil {
+	err := validateParams(*serviceUrl, *totalRequests, *concurrency)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "erro:", err)
-		os.Exit(1)
-	}
-
-	if err := validateRequests(*totalRequests); err != nil {
-		fmt.Fprintln(os.Stderr, "erro:", err)
-		os.Exit(1)
-	}
-
-	if err := validateConcurrency(*concurrency); err != nil {
-		fmt.Fprintln(os.Stderr, "erro:", err)
-		os.Exit(1)
-	}
-
-	if *concurrency > *totalRequests {
-		fmt.Fprintln(os.Stderr, "erro: O número de chamadas em paralelo é maior do que o de requisições")
 		os.Exit(1)
 	}
 
 	report := runTest(*serviceUrl, *totalRequests, *concurrency)
 	printReport(report)
+}
+
+func validateParams(serviceUrl string, totalRequests, concurrency int) error {
+	if err := validateURL(serviceUrl); err != nil {
+		return err
+	}
+
+	if totalRequests <= 0 {
+		return errors.New("Número de requests não pode ser menor ou igual a 0")
+	}
+
+	if concurrency <= 0 {
+		return errors.New("Número de chamadas simultâneas não pode ser menor ou igual a 0")
+	}
+
+	if concurrency > totalRequests {
+		return errors.New("O número de chamadas em paralelo é maior do que o de requisições")
+	}
+
+	return nil
 }
 
 func runTest(serviceUrl string, totalRequests, concurrency int) Report {
@@ -77,7 +83,7 @@ func runTest(serviceUrl string, totalRequests, concurrency int) Report {
 			defer wg.Done()
 			for range tasks {
 				statusCode, err := callRequest(client, serviceUrl)
-				result <- RequestResult{statusCode: statusCode, error: err}
+				result <- RequestResult{statusCode, err}
 			}
 		}()
 	}
@@ -89,8 +95,8 @@ func runTest(serviceUrl string, totalRequests, concurrency int) Report {
 
 	for r := range result {
 		report.requestsCount++
-		if r.error != nil {
-			fmt.Fprintln(os.Stderr, r.error)
+		if r.err != nil {
+			fmt.Fprintln(os.Stderr, r.err)
 			report.errorsCount++
 			continue
 		}
@@ -114,7 +120,7 @@ func printReport(report Report) {
 		}
 		fmt.Printf("Status %d: %d\n", code, report.statusCount[code])
 	}
-	fmt.Printf("Erros (sem respostas): %d\n", report.errorsCount)
+	fmt.Printf("Erros: %d\n", report.errorsCount)
 }
 
 func publish(ch chan<- int, requests int) {
@@ -130,12 +136,15 @@ func callRequest(client *http.Client, requestUrl string) (int, error) {
 		return 0, err
 	}
 	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
+	_, err = io.Copy(io.Discard, resp.Body)
+	if err != nil {
+		return 0, err
+	}
 
 	return resp.StatusCode, nil
 }
 
-func isValidURL(raw string) error {
+func validateURL(raw string) error {
 	u, err := url.ParseRequestURI(raw)
 	if err != nil {
 		return errors.New("URL inválida")
@@ -145,20 +154,6 @@ func isValidURL(raw string) error {
 	}
 	if u.Host == "" {
 		return errors.New("Host vazio")
-	}
-	return nil
-}
-
-func validateRequests(request int) error {
-	if request <= 0 {
-		return errors.New("Número de requests não pode ser menor ou igual a 0")
-	}
-	return nil
-}
-
-func validateConcurrency(concurrency int) error {
-	if concurrency <= 0 {
-		return errors.New("Número de chamadas simultâneas não pode ser menor ou igual a 0")
 	}
 	return nil
 }
