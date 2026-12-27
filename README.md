@@ -48,5 +48,5 @@ Tempo total: 1m43.35s
 Total de requests: 1000
 Status 200: 776
 Status 429: 87
-Erros (sem respostas): 137
+Erros: 137
 ```
