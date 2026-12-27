@@ -19,9 +19,16 @@ type RequestResult struct {
 	error      error
 }
 
+type Report struct {
+	executionTime time.Duration
+	requestsCount int
+	errorsCount   int
+	statusCount   map[int]int
+}
+
 func main() {
 	serviceUrl := flag.String("url", "", "A URL do serviço a ser consultado")
-	requests := flag.Int("requests", 0, "O número de requisições a serem realizadas")
+	totalRequests := flag.Int("requests", 0, "O número de requisições a serem realizadas")
 	concurrency := flag.Int("concurrency", 0, "Quantas chamadas em paralelo")
 
 	flag.Parse()
@@ -31,7 +38,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := validateRequests(*requests); err != nil {
+	if err := validateRequests(*totalRequests); err != nil {
 		fmt.Fprintln(os.Stderr, "erro:", err)
 		os.Exit(1)
 	}
@@ -41,65 +48,73 @@ func main() {
 		os.Exit(1)
 	}
 
-	if *concurrency > *requests {
+	if *concurrency > *totalRequests {
 		fmt.Fprintln(os.Stderr, "erro: O número de chamadas em paralelo é maior do que o de requisições")
 		os.Exit(1)
 	}
 
+	report := runTest(*serviceUrl, *totalRequests, *concurrency)
+	printReport(report)
+}
+
+func runTest(serviceUrl string, totalRequests, concurrency int) Report {
 	client := &http.Client{
 		Timeout:   3 * time.Second,
-		Transport: &http.Transport{MaxIdleConnsPerHost: *concurrency},
+		Transport: &http.Transport{MaxIdleConnsPerHost: concurrency},
 	}
-	resultCount := 0
-	erros := 0
 	tasks := make(chan int)
-	resultados := make(chan RequestResult)
-	results := make(map[int]int)
+	result := make(chan RequestResult)
 	wg := sync.WaitGroup{}
+	report := Report{}
+	report.statusCount = make(map[int]int)
 
 	start := time.Now()
-	go publish(tasks, *requests)
+	go publish(tasks, totalRequests)
 
-	for i := 0; i < *concurrency; i++ {
+	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for range tasks {
-				statusCode, err := callRequest(client, *serviceUrl)
-				resultados <- RequestResult{statusCode: statusCode, error: err}
+				statusCode, err := callRequest(client, serviceUrl)
+				result <- RequestResult{statusCode: statusCode, error: err}
 			}
 		}()
 	}
 
 	go func() {
 		wg.Wait()
-		close(resultados)
+		close(result)
 	}()
 
-	for resultado := range resultados {
-		resultCount++
-		if resultado.error != nil {
-			fmt.Fprintln(os.Stderr, resultado.error)
-			erros++
+	for r := range result {
+		report.requestsCount++
+		if r.error != nil {
+			fmt.Fprintln(os.Stderr, r.error)
+			report.errorsCount++
 			continue
 		}
-		results[resultado.statusCode]++
+		report.statusCount[r.statusCode]++
 	}
 
-	elapsed := time.Since(start)
+	report.executionTime = time.Since(start)
 
+	return report
+}
+
+func printReport(report Report) {
 	fmt.Println("Relatório")
-	fmt.Printf("Tempo total: %s\n", elapsed.Round(time.Millisecond))
-	fmt.Printf("Total de requests: %d\n", resultCount)
-	fmt.Printf("Status 200: %d\n", results[http.StatusOK])
-	codes := slices.Sorted(maps.Keys(results))
+	fmt.Printf("Tempo total: %s\n", report.executionTime.Round(time.Millisecond))
+	fmt.Printf("Total de requests: %d\n", report.requestsCount)
+	fmt.Printf("Status 200: %d\n", report.statusCount[http.StatusOK])
+	codes := slices.Sorted(maps.Keys(report.statusCount))
 	for _, code := range codes {
 		if code == http.StatusOK {
 			continue
 		}
-		fmt.Printf("Status %d: %d\n", code, results[code])
+		fmt.Printf("Status %d: %d\n", code, report.statusCount[code])
 	}
-	fmt.Printf("Erros (sem respostas): %d\n", erros)
+	fmt.Printf("Erros (sem respostas): %d\n", report.errorsCount)
 }
 
 func publish(ch chan<- int, requests int) {
